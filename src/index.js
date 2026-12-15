@@ -25,8 +25,8 @@ const app = express();
 const allowedOrigins = [
   "http://localhost:3000",
   "https://ph-logs.vercel.app",
-  "https://www.numioverify.store",
-  "https://numioverify.store",
+  "https://www.phlogs.store",
+  "https://phlogs.store",
   "https://numio-admin.vercel.app", 
 ];
 
