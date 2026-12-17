@@ -16,7 +16,7 @@ const {
 // IMPORTANT:
 // Replace these imports with the actual middleware
 // names and file paths used in your existing backend.
-const { protect, admin } = require("../middleware/authMiddleware");
+const { protect, adminOnly } = require("../middleware/authMiddleware");
 
 // Customer routes
 router.get("/", getGifts);
