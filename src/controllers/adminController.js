@@ -916,7 +916,7 @@ exports.updateUser = async (req, res) => {
         }
 
         return res.status(500).json({
-            success: false,
+            success: false, 
             message: "Failed to update user",
         });
     }
