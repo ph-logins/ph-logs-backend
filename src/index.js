@@ -27,7 +27,7 @@ const allowedOrigins = [
   "https://ph-logs.vercel.app",
   "https://www.phlogs.store",
   "https://phlogs.store",
-  "https://numio-admin.vercel.app", 
+  "https://ph-logs-admin.vercel.app", 
 ];
 
 app.use(
