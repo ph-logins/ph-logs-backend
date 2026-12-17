@@ -1,6 +1,6 @@
 
 {
-  "name": "numio-backend",
+  "name": "phlogs-backend",
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
