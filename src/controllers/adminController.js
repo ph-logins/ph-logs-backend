@@ -760,6 +760,7 @@ exports.getUsers = async (req, res) => {
     }
 };
 
+
 /*
 ========================================
 UPDATE USER
@@ -769,9 +770,23 @@ UPDATE USER
 exports.updateUser = async (req, res) => {
     try {
         const { userId } = req.params;
-        const { username, email } = req.body;
 
-        if (!username?.trim() || !email?.trim()) {
+        const {
+            username,
+            email,
+            balance,
+        } = req.body;
+
+        // ========================================
+        // VALIDATE USERNAME AND EMAIL
+        // ========================================
+
+        if (
+            typeof username !== "string" ||
+            !username.trim() ||
+            typeof email !== "string" ||
+            !email.trim()
+        ) {
             return res.status(400).json({
                 success: false,
                 message: "Username and email are required",
@@ -779,9 +794,13 @@ exports.updateUser = async (req, res) => {
         }
 
         const normalizedUsername = username.trim();
-        const normalizedEmail = email.trim().toLowerCase();
 
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const normalizedEmail = email
+            .trim()
+            .toLowerCase();
+
+        const emailRegex =
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
         if (!emailRegex.test(normalizedEmail)) {
             return res.status(400).json({
@@ -789,6 +808,32 @@ exports.updateUser = async (req, res) => {
                 message: "Please enter a valid email address",
             });
         }
+
+        // ========================================
+        // VALIDATE BALANCE
+        // ========================================
+
+        let parsedBalance;
+
+        if (balance !== undefined) {
+            parsedBalance = Number(balance);
+
+            if (
+                balance === null ||
+                balance === "" ||
+                !Number.isFinite(parsedBalance) ||
+                parsedBalance < 0
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Please enter a valid wallet balance",
+                });
+            }
+        }
+
+        // ========================================
+        // FIND USER
+        // ========================================
 
         const user = await User.findOne({
             _id: userId,
@@ -802,6 +847,10 @@ exports.updateUser = async (req, res) => {
             });
         }
 
+        // ========================================
+        // CHECK DUPLICATE EMAIL
+        // ========================================
+
         const existingEmail = await User.findOne({
             email: normalizedEmail,
             _id: { $ne: userId },
@@ -814,23 +863,57 @@ exports.updateUser = async (req, res) => {
             });
         }
 
+        // ========================================
+        // UPDATE USER DETAILS
+        // ========================================
+
         user.username = normalizedUsername;
+
         user.email = normalizedEmail;
 
+        // ========================================
+        // UPDATE WALLET BALANCE
+        // ========================================
+
+        if (balance !== undefined) {
+            user.wallet = parsedBalance;
+        }
+
+        // ========================================
+        // SAVE USER
+        // ========================================
+
         await user.save();
+
+        // ========================================
+        // SUCCESS RESPONSE
+        // ========================================
 
         return res.status(200).json({
             success: true,
             message: "User updated successfully",
+
             user: {
                 id: user._id,
                 username: user.username,
                 email: user.email,
+                balance: user.wallet,
             },
         });
 
     } catch (error) {
         console.error("Update user error:", error);
+
+        // ========================================
+        // DUPLICATE EMAIL ERROR
+        // ========================================
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "This email is already in use",
+            });
+        }
 
         return res.status(500).json({
             success: false,
