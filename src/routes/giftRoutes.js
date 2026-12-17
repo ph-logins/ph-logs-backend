@@ -16,18 +16,18 @@ const {
 // IMPORTANT:
 // Replace these imports with the actual middleware
 // names and file paths used in your existing backend.
-const { protect, adminOnly } = require("../middleware/authMiddleware");
+const { protect, adminOnly } = require("../middleware/adminAuthMiddleware");
 
 // Customer routes
 router.get("/", getGifts);
 
 // Admin routes
-router.get("/admin", protect, admin, getAdminGifts);
+router.get("/admin", protect, adminOnly, getAdminGifts);
 
 router.post(
   "/",
   protect,
-  admin,
+  adminOnly,
   upload.single("image"),
   createGift
 );
@@ -35,7 +35,7 @@ router.post(
 router.put(
   "/:id",
   protect,
-  admin,
+  adminOnly,
   upload.single("image"),
   updateGift
 );
@@ -43,14 +43,14 @@ router.put(
 router.delete(
   "/:id",
   protect,
-  admin,
+  adminOnly,
   deleteGift
 );
 
 router.patch(
   "/:id/status",
   protect,
-  admin,
+  adminOnly,
   toggleGiftStatus
 );
 
