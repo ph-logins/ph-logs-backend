@@ -10,6 +10,7 @@ const {
     getUserCount,
     getUserStats,
     getUsers,
+    updateUser,
     toggleUserBan,
     deleteUser,
     sendMailToUsers,
@@ -107,6 +108,19 @@ router.patch(
     protect,
     adminOnly,
     toggleUserBan
+);
+
+/*
+========================================
+UPDATE USER
+========================================
+*/
+
+router.put(
+    "/users/:userId",
+    protect,
+    adminOnly,
+    updateUser
 );
 
 
