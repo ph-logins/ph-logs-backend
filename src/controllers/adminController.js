@@ -760,6 +760,85 @@ exports.getUsers = async (req, res) => {
     }
 };
 
+/*
+========================================
+UPDATE USER
+========================================
+*/
+
+exports.updateUser = async (req, res) => {
+    try {
+        const { userId } = req.params;
+        const { username, email } = req.body;
+
+        if (!username?.trim() || !email?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Username and email are required",
+            });
+        }
+
+        const normalizedUsername = username.trim();
+        const normalizedEmail = email.trim().toLowerCase();
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!emailRegex.test(normalizedEmail)) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid email address",
+            });
+        }
+
+        const user = await User.findOne({
+            _id: userId,
+            role: "user",
+        });
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found",
+            });
+        }
+
+        const existingEmail = await User.findOne({
+            email: normalizedEmail,
+            _id: { $ne: userId },
+        });
+
+        if (existingEmail) {
+            return res.status(409).json({
+                success: false,
+                message: "This email is already in use",
+            });
+        }
+
+        user.username = normalizedUsername;
+        user.email = normalizedEmail;
+
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "User updated successfully",
+            user: {
+                id: user._id,
+                username: user.username,
+                email: user.email,
+            },
+        });
+
+    } catch (error) {
+        console.error("Update user error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to update user",
+        });
+    }
+};
+
 
 /*
 ========================================
