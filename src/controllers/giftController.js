@@ -256,6 +256,7 @@ exports.toggleGiftStatus = async (req, res) => {
 };
 
 
+
 /*
 ========================================
 CUSTOMER: PURCHASE GIFTS
@@ -263,212 +264,253 @@ CUSTOMER: PURCHASE GIFTS
 */
 
 exports.purchaseGifts = async (req, res) => {
-  const session = await mongoose.startSession();
+    const session = await mongoose.startSession();
 
-  try {
-    const {
-      items,
-      senderEmail,
-      recipientName,
-      recipientEmail,
-      recipientAddress,
-      message,
-    } = req.body;
+    try {
+        const {
+            items,
+            senderName,
+            senderWhatsApp,
+            senderEmail,
+            recipientName,
+            recipientEmail,
+            recipientAddress,
+            message,
+        } = req.body;
 
-    const userId = req.user?._id || req.user?.id;
+        const userId = req.user?._id || req.user?.id;
 
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: "Authentication required.",
-      });
-    }
-
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Your gift cart is empty.",
-      });
-    }
-
-    if (
-      !senderEmail?.trim() ||
-      !recipientName?.trim() ||
-      !recipientEmail?.trim() ||
-      !recipientAddress?.trim()
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Please complete all required fields.",
-      });
-    }
-
-    // Validate and consolidate quantities.
-    const quantities = new Map();
-
-    for (const item of items) {
-      const { productId, quantity } = item;
-
-      if (!mongoose.Types.ObjectId.isValid(productId)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid gift product.",
-        });
-      }
-
-      if (
-        !Number.isSafeInteger(Number(quantity)) ||
-        Number(quantity) < 1 ||
-        Number(quantity) > 100
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid gift quantity.",
-        });
-      }
-
-      const id = String(productId);
-      const newQuantity =
-        (quantities.get(id) || 0) + Number(quantity);
-
-      if (newQuantity > 100) {
-        return res.status(400).json({
-          success: false,
-          message: "Maximum quantity per gift is 100.",
-        });
-      }
-
-      quantities.set(id, newQuantity);
-    }
-
-    let createdOrder;
-
-    await session.withTransaction(async () => {
-      const giftIds = [...quantities.keys()];
-
-      // Always retrieve prices from the database.
-      const gifts = await Gift.find({
-        _id: { $in: giftIds },
-        isActive: true,
-      }).session(session);
-
-      if (gifts.length !== giftIds.length) {
-        const error = new Error(
-          "One or more gifts are unavailable."
-        );
-        error.statusCode = 400;
-        throw error;
-      }
-
-      const orderItems = gifts.map((gift) => {
-        const quantity = quantities.get(
-          gift._id.toString()
-        );
-
-        const price = Number(gift.price);
-
-        return {
-          giftId: gift._id,
-          name: gift.name,
-          image: gift.image,
-          price,
-          quantity,
-          lineTotal: price * quantity,
-        };
-      });
-
-      const subtotal = orderItems.reduce(
-        (sum, item) => sum + item.lineTotal,
-        0
-      );
-
-      const deliveryFee = 0;
-      const total = subtotal + deliveryFee;
-
-      if (!Number.isSafeInteger(total) || total <= 0) {
-        const error = new Error("Invalid order total.");
-        error.statusCode = 400;
-        throw error;
-      }
-
-      // Deduct from the authenticated user's main wallet.
-      // The balance condition prevents negative balances.
-      const updatedUser = await User.findOneAndUpdate(
-        {
-          _id: userId,
-          wallet: { $gte: total },
-        },
-        {
-          $inc: { wallet: -total },
-        },
-        {
-          new: true,
-          session,
+        // Authentication
+        if (!userId) {
+            return res.status(401).json({
+                success: false,
+                message: "Authentication required.",
+            });
         }
-      );
 
-      if (!updatedUser) {
-        const error = new Error(
-          "Insufficient main wallet balance."
-        );
-        error.statusCode = 400;
-        throw error;
-      }
+        // Cart validation
+        if (!Array.isArray(items) || items.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Your gift cart is empty.",
+            });
+        }
 
-      const orderId =
-        "GFT-" +
-        Date.now() +
-        "-" +
-        crypto.randomBytes(4).toString("hex").toUpperCase();
+        // Required field validation
+        // recipientEmail is intentionally optional.
+        if (
+            !senderName?.trim() ||
+            !senderWhatsApp?.trim() ||
+            !senderEmail?.trim() ||
+            !recipientName?.trim() ||
+            !recipientAddress?.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please complete all required fields.",
+            });
+        }
 
-      const orders = await GiftOrder.create(
-        [
-          {
-            user: userId,
-            orderId,
-            items: orderItems,
-            senderEmail: senderEmail.trim(),
-            recipientName: recipientName.trim(),
-            recipientEmail: recipientEmail.trim(),
-            recipientAddress: recipientAddress.trim(),
-            message: message?.trim() || "",
-            subtotal,
-            deliveryFee,
-            total,
-            paymentMethod: "main_wallet",
-            paymentStatus: "successful",
-            deliveryStatus: "Processing",
-            balanceAfter: updatedUser.wallet,
-          },
-        ],
-        { session }
-      );
+        // Validate optional client email if supplied.
+        const clientEmail = recipientEmail?.trim() || "";
 
-      createdOrder = orders[0];
-    });
+        if (
+            clientEmail &&
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid client email address.",
+            });
+        }
 
-    return res.status(201).json({
-      success: true,
-      message: "Gift order placed successfully.",
-      order: createdOrder,
-      balance: createdOrder.balanceAfter,
-    });
+        // Validate and consolidate quantities.
+        const quantities = new Map();
 
-  } catch (error) {
-    console.error("Gift purchase error:", error);
+        for (const item of items) {
+            const { productId, quantity } = item;
 
-    return res.status(error.statusCode || 500).json({
-      success: false,
-      message:
-        error.statusCode
-          ? error.message
-          : "Unable to process gift purchase.",
-    });
+            if (!mongoose.Types.ObjectId.isValid(productId)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid gift product.",
+                });
+            }
 
-  } finally {
-    await session.endSession();
-  }
+            if (
+                !Number.isSafeInteger(Number(quantity)) ||
+                Number(quantity) < 1 ||
+                Number(quantity) > 100
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid gift quantity.",
+                });
+            }
+
+            const id = String(productId);
+
+            const newQuantity =
+                (quantities.get(id) || 0) + Number(quantity);
+
+            if (newQuantity > 100) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Maximum quantity per gift is 100.",
+                });
+            }
+
+            quantities.set(id, newQuantity);
+        }
+
+        let createdOrder;
+
+        await session.withTransaction(async () => {
+            const giftIds = [...quantities.keys()];
+
+            // Retrieve actual gift information from database.
+            const gifts = await Gift.find({
+                _id: { $in: giftIds },
+                isActive: true,
+            }).session(session);
+
+            if (gifts.length !== giftIds.length) {
+                const error = new Error(
+                    "One or more gifts are unavailable."
+                );
+
+                error.statusCode = 400;
+                throw error;
+            }
+
+            // Build trusted order items.
+            const orderItems = gifts.map((gift) => {
+                const quantity = quantities.get(
+                    gift._id.toString()
+                );
+
+                const price = Number(gift.price);
+
+                return {
+                    giftId: gift._id,
+                    name: gift.name,
+                    image: gift.image,
+                    price,
+                    quantity,
+                    lineTotal: price * quantity,
+                };
+            });
+
+            const subtotal = orderItems.reduce(
+                (sum, item) => sum + item.lineTotal,
+                0
+            );
+
+            const deliveryFee = 0;
+            const total = subtotal + deliveryFee;
+
+            if (!Number.isSafeInteger(total) || total <= 0) {
+                const error = new Error("Invalid order total.");
+
+                error.statusCode = 400;
+                throw error;
+            }
+
+            // Deduct payment from user's main wallet.
+            const updatedUser = await User.findOneAndUpdate(
+                {
+                    _id: userId,
+                    wallet: { $gte: total },
+                },
+                {
+                    $inc: {
+                        wallet: -total,
+                    },
+                },
+                {
+                    new: true,
+                    session,
+                }
+            );
+
+            if (!updatedUser) {
+                const error = new Error(
+                    "Insufficient main wallet balance."
+                );
+
+                error.statusCode = 400;
+                throw error;
+            }
+
+            // Generate unique order reference.
+            const orderId =
+                "GFT-" +
+                Date.now() +
+                "-" +
+                crypto.randomBytes(4)
+                    .toString("hex")
+                    .toUpperCase();
+
+            // Create order after successful wallet deduction.
+            const orders = await GiftOrder.create(
+                [
+                    {
+                        user: userId,
+                        orderId,
+                        items: orderItems,
+
+                        // Sender Information
+                        senderName: senderName.trim(),
+                        senderWhatsApp: senderWhatsApp.trim(),
+                        senderEmail: senderEmail.trim(),
+
+                        // Client Information
+                        recipientName: recipientName.trim(),
+                        recipientEmail: clientEmail,
+                        recipientAddress: recipientAddress.trim(),
+
+                        // Gift Message
+                        message: message?.trim() || "",
+
+                        subtotal,
+                        deliveryFee,
+                        total,
+
+                        paymentMethod: "main_wallet",
+                        paymentStatus: "successful",
+                        deliveryStatus: "Processing",
+
+                        balanceAfter: updatedUser.wallet,
+                    },
+                ],
+                { session }
+            );
+
+            createdOrder = orders[0];
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Gift order placed successfully.",
+            order: createdOrder,
+            balance: createdOrder.balanceAfter,
+        });
+
+    } catch (error) {
+        console.error("Gift purchase error:", error);
+
+        return res.status(error.statusCode || 500).json({
+            success: false,
+            message: error.statusCode
+                ? error.message
+                : "Unable to process gift purchase.",
+        });
+
+    } finally {
+        await session.endSession();
+    }
 };
+
 
 
 /*
