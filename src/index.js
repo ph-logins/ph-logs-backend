@@ -69,7 +69,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/activity", activityRoutes);
 app.use("/api/user", userRoutes);
 app.use("/api/flutterwave", flutterwaveRoutes);
-app.use("/api/korapay/webhook", korapayRoutes);
+app.use("/api/korapay", korapayRoutes);
 app.use("/api/paystack", paystackRoutes);
 app.use("/api/transaction", transactionRoutes);
 app.use("/api/5sim", fiveSimRoutes);
