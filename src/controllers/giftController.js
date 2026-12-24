@@ -274,100 +274,108 @@ const formatGiftPrice = (amount) =>
         maximumFractionDigits: 2,
     }).format(Number(amount || 0));
 
+
 const sendGiftOrderNotification = async (order) => {
-    const itemsHtml = order.items.map((item) => `
-        <tr>
-            <td style="padding:12px;border-bottom:1px solid #eee;">
-                ${escapeHtml(item.name)}
-            </td>
-            <td style="padding:12px;border-bottom:1px solid #eee;text-align:center;">
-                ${item.quantity}
-            </td>
-            <td style="padding:12px;border-bottom:1px solid #eee;text-align:right;">
-                ${formatGiftPrice(item.price)}
-            </td>
-            <td style="padding:12px;border-bottom:1px solid #eee;text-align:right;">
-                ${formatGiftPrice(item.lineTotal)}
-            </td>
-        </tr>
-    `).join("");
+    try {
+        console.log("========== GIFT EMAIL DEBUG ==========");
 
-    const html = `
-        <div style="font-family:Arial,sans-serif;color:#222;max-width:700px;margin:auto;">
+        console.log("Order ID:", order.orderId);
+        console.log("Resend API Key exists:", !!process.env.RESEND_API_KEY);
+        console.log("EMAIL_FROM:", process.env.EMAIL_FROM);
+        console.log(
+            "NOTIFICATION_EMAIL:",
+            process.env.NOTIFICATION_EMAIL
+        );
 
-            <div style="background:#0052ff;padding:25px;color:white;">
-                <h2 style="margin:0;">PH Logs</h2>
-                <p style="margin:8px 0 0;">New Gift Order Received</p>
-            </div>
+        if (!process.env.RESEND_API_KEY) {
+            throw new Error("RESEND_API_KEY is missing.");
+        }
 
-            <div style="padding:25px;">
+        if (!process.env.EMAIL_FROM) {
+            throw new Error("EMAIL_FROM is missing.");
+        }
 
-                <h2 style="color:#16a34a;">Payment Successful</h2>
+        if (!process.env.NOTIFICATION_EMAIL) {
+            throw new Error("NOTIFICATION_EMAIL is missing.");
+        }
 
-                <p>A customer has successfully placed a new gift order.</p>
+        const itemsHtml = order.items.map((item) => `
+            <tr>
+                <td>${escapeHtml(item.name)}</td>
+                <td>${item.quantity}</td>
+                <td>${formatGiftPrice(item.price)}</td>
+                <td>${formatGiftPrice(item.lineTotal)}</td>
+            </tr>
+        `).join("");
+
+        const html = `
+            <div style="font-family:Arial,sans-serif;max-width:700px;margin:auto;">
+                <h2 style="background:#0052ff;color:white;padding:20px;">
+                    PH Logs - New Gift Order
+                </h2>
 
                 <h3>Order Information</h3>
-
-                <p><strong>Order Reference:</strong> ${escapeHtml(order.orderId)}</p>
-                <p><strong>Order Date:</strong> ${new Date(order.createdAt || Date.now()).toLocaleString("en-NG")}</p>
+                <p><strong>Order ID:</strong> ${escapeHtml(order.orderId)}</p>
+                <p><strong>Payment:</strong> Successful</p>
                 <p><strong>Payment Method:</strong> Main Wallet</p>
-                <p><strong>Payment Status:</strong> Successful</p>
                 <p><strong>Delivery Status:</strong> ${escapeHtml(order.deliveryStatus)}</p>
 
                 <h3>Purchased Gifts</h3>
 
-                <table style="width:100%;border-collapse:collapse;">
+                <table style="width:100%;border-collapse:collapse;" cellpadding="10" border="1">
                     <thead>
-                        <tr style="background:#f4f6f8;">
-                            <th style="padding:12px;text-align:left;">Gift</th>
-                            <th style="padding:12px;text-align:center;">Quantity</th>
-                            <th style="padding:12px;text-align:right;">Unit Price</th>
-                            <th style="padding:12px;text-align:right;">Subtotal</th>
+                        <tr>
+                            <th>Gift</th>
+                            <th>Quantity</th>
+                            <th>Unit Price</th>
+                            <th>Total</th>
                         </tr>
                     </thead>
-                    <tbody>
-                        ${itemsHtml}
-                    </tbody>
+                    <tbody>${itemsHtml}</tbody>
                 </table>
 
-                <div style="margin-top:20px;background:#f4f6f8;padding:18px;">
-                    <p>Subtotal: <strong>${formatGiftPrice(order.subtotal)}</strong></p>
-                    <p>Delivery Fee: <strong>${formatGiftPrice(order.deliveryFee)}</strong></p>
-                    <h2>Total Paid: ${formatGiftPrice(order.total)}</h2>
-                </div>
+                <h3>Payment Summary</h3>
+                <p>Subtotal: ${formatGiftPrice(order.subtotal)}</p>
+                <p>Delivery: ${formatGiftPrice(order.deliveryFee)}</p>
+                <h2>Total Paid: ${formatGiftPrice(order.total)}</h2>
 
                 <h3>Sender Details</h3>
-
-                <p><strong>Name:</strong> ${escapeHtml(order.senderName)}</p>
-                <p><strong>WhatsApp:</strong> ${escapeHtml(order.senderWhatsApp)}</p>
-                <p><strong>Email:</strong> ${escapeHtml(order.senderEmail)}</p>
+                <p>Name: ${escapeHtml(order.senderName)}</p>
+                <p>WhatsApp: ${escapeHtml(order.senderWhatsApp)}</p>
+                <p>Email: ${escapeHtml(order.senderEmail)}</p>
 
                 <h3>Client Details</h3>
-
-                <p><strong>Name:</strong> ${escapeHtml(order.recipientName)}</p>
-                <p><strong>Email:</strong> ${escapeHtml(order.recipientEmail || "Not provided")}</p>
-                <p><strong>Address:</strong> ${escapeHtml(order.recipientAddress)}</p>
+                <p>Name: ${escapeHtml(order.recipientName)}</p>
+                <p>Email: ${escapeHtml(order.recipientEmail || "Not provided")}</p>
+                <p>Address: ${escapeHtml(order.recipientAddress)}</p>
 
                 <h3>Gift Message</h3>
-
-                <p>${escapeHtml(order.message || "No gift message provided.")}</p>
-
-                <hr style="margin-top:30px;border:none;border-top:1px solid #eee;">
-
-                <p style="color:#777;font-size:12px;">
-                    This is an automated notification from PH Logs.
-                </p>
-
+                <p>${escapeHtml(order.message || "No message provided.")}</p>
             </div>
-        </div>
-    `;
+        `;
 
-    return sendEmail({
-        to: process.env.NOTIFICATION_EMAIL,
-        subject: `New Gift Order - ${order.orderId}`,
-        html,
-    });
+        console.log("Attempting to send email through Resend...");
+
+        const result = await sendEmail({
+            to: process.env.NOTIFICATION_EMAIL,
+            subject: `New Gift Order - ${order.orderId}`,
+            html,
+        });
+
+        console.log("Resend email result:", result);
+        console.log("========== EMAIL SENT ==========");
+
+        return result;
+
+    } catch (error) {
+        console.error("========== EMAIL FAILED ==========");
+        console.error("Error:", error.message);
+        console.error("========== END EMAIL ERROR ==========");
+
+        throw error;
+    }
 };
+
 
 
 
